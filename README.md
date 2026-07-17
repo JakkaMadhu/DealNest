@@ -75,6 +75,8 @@ DealNest-backend/
 │   ├── api/                      # Endpoint integration tests
 │   └── services/                 # Unit tests for S3/FCM services
 │
+├── docs/                         # Project documentation (API specs, architecture, guides)
+│
 ├── .env.example                  # Template listing environment variables
 ├── .gitignore
 ├── alembic.ini                   # Alembic migration configuration file
