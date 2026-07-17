@@ -12,9 +12,12 @@ Base URL: `/api/v1`
 | POST | `/auth/login` | Login and receive access + refresh tokens | ❌ |
 | POST | `/auth/refresh` | Get a new access token using a refresh token | 🔄 Refresh |
 | POST | `/auth/logout` | Invalidate the current refresh token | ✅ |
-| POST | `/auth/forgot-password` | Send password reset email/OTP | ❌ |
-| POST | `/auth/reset-password` | Reset password using token/OTP | ❌ |
-| POST | `/auth/verify-email` | Verify email address via OTP or link | ❌ |
+| POST | `/auth/verify-otp` | Verify OTP (for email verification & password reset) | ❌ |
+| POST | `/auth/resend-otp` | Resend OTP if expired or not received | ❌ |
+| POST | `/auth/forgot-password` | Send password reset OTP to email | ❌ |
+| POST | `/auth/reset-password` | Reset password using verified OTP | ❌ |
+| POST | `/auth/change-password` | Change password (requires current password) | ✅ |
+| DELETE | `/auth/delete-account` | Permanently delete user account | ✅ |
 
 ---
 
@@ -22,15 +25,22 @@ Base URL: `/api/v1`
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
-| GET | `/users/me` | Get the current authenticated user's profile | ✅ |
+| GET | `/users/me` | Get current user's profile (includes followers/following counts) | ✅ |
 | PUT | `/users/me` | Update the current user's profile (name, bio, phone, avatar) | ✅ |
 | PATCH | `/users/me/avatar` | Upload or update profile picture | ✅ |
+| DELETE | `/users/me/avatar` | Delete profile picture (revert to default placeholder) | ✅ |
+| PATCH | `/users/me/location` | Update user's current/default location (latitude, longitude, name) | ✅ |
 | DELETE | `/users/me` | Deactivate the current user's account | ✅ |
-| GET | `/users/{user_id}` | Get a public seller/user profile | ❌ |
+| GET | `/users/{user_id}` | Get public seller profile (includes followers/following/listings counts) | ❌ |
 | GET | `/users/{user_id}/listings` | Get all active listings by a specific user | ❌ |
 | GET | `/users/{user_id}/reviews` | Get reviews/ratings for a seller | ❌ |
 | POST | `/users/{user_id}/reviews` | Submit a review/rating for a seller | ✅ |
 | POST | `/users/{user_id}/report` | Report a user for misconduct | ✅ |
+| POST | `/users/{user_id}/follow` | Follow a seller | ✅ |
+| DELETE | `/users/{user_id}/follow` | Unfollow a seller | ✅ |
+| GET | `/users/{user_id}/follow/status` | Check if the current user follows this seller | ✅ |
+| GET | `/users/{user_id}/followers` | Get list of followers for a specific seller (paginated) | ❌ |
+| GET | `/users/{user_id}/following` | Get list of users a specific seller/user follows (paginated) | ❌ |
 
 ---
 
@@ -40,14 +50,16 @@ Base URL: `/api/v1`
 | :--- | :--- | :--- | :--- |
 | POST | `/listings` | Create a new product listing | ✅ |
 | GET | `/listings` | Browse/search listings (with filters, pagination, sorting) | ❌ |
+| GET | `/listings/feed/following` | Get personalized home feed of listings from followed sellers | ✅ |
+| GET | `/listings/recently-viewed` | Get list of recently viewed listings for the current user | ✅ |
 | GET | `/listings/{listing_id}` | Get detailed info of a single listing | ❌ |
 | PUT | `/listings/{listing_id}` | Update a listing (owner only) | ✅ |
 | DELETE | `/listings/{listing_id}` | Delete a listing (owner only) | ✅ |
 | PATCH | `/listings/{listing_id}/status` | Mark listing as sold/available/reserved | ✅ |
 | POST | `/listings/{listing_id}/images` | Upload images for a listing | ✅ |
 | DELETE | `/listings/{listing_id}/images/{image_id}` | Remove a specific image from a listing | ✅ |
+| PATCH | `/listings/{listing_id}/images/order` | Reorder images (change display sequence/cover image) | ✅ |
 | POST | `/listings/{listing_id}/report` | Report a listing (spam, scam, inappropriate) | ✅ |
-| GET | `/listings/nearby` | Get listings near a location (lat/lng + radius) | ❌ |
 
 ### Query Parameters for `GET /listings`
 
@@ -92,10 +104,13 @@ Base URL: `/api/v1`
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
-| GET | `/chat/conversations` | Get all conversations for the current user | ✅ |
+| GET | `/chat/conversations` | Get all conversations for the current user (includes individual unread counts) | ✅ |
+| GET | `/chat/conversations/unread-count` | Get total unread message count across all conversations | ✅ |
 | POST | `/chat/conversations` | Start a new conversation (buyer → seller about a listing) | ✅ |
 | GET | `/chat/conversations/{conversation_id}` | Get messages in a conversation (paginated) | ✅ |
 | DELETE | `/chat/conversations/{conversation_id}` | Delete/archive a conversation | ✅ |
+| DELETE | `/chat/messages/{message_id}` | Delete a single message (delete for me / unsend for everyone) | ✅ |
+| POST | `/chat/messages/delete-batch` | Delete multiple messages in batch (delete for me / everyone) | ✅ |
 
 ### WebSocket Endpoint
 
@@ -132,6 +147,30 @@ Base URL: `/api/v1`
   "user_id": "uuid",
   "is_typing": true
 }
+
+// Server → Client (message deletion sync)
+{
+  "type": "message_deleted",
+  "conversation_id": "uuid",
+  "message_ids": ["uuid"],
+  "delete_type": "everyone"
+}
+
+// Client → Server (mark messages as read/seen)
+{
+  "type": "mark_read",
+  "conversation_id": "uuid",
+  "last_read_message_id": "uuid"
+}
+
+// Server → Client (messages read notification/seen)
+{
+  "type": "messages_read",
+  "conversation_id": "uuid",
+  "reader_id": "uuid",
+  "last_read_message_id": "uuid",
+  "timestamp": "2026-07-17T12:00:00Z"
+}
 ```
 
 ---
@@ -143,6 +182,8 @@ Base URL: `/api/v1`
 | GET | `/notifications` | Get all notifications for the current user | ✅ |
 | PATCH | `/notifications/{notification_id}/read` | Mark a notification as read | ✅ |
 | PATCH | `/notifications/read-all` | Mark all notifications as read | ✅ |
+| DELETE | `/notifications/{notification_id}` | Delete/dismiss a single notification | ✅ |
+| DELETE | `/notifications` | Delete/dismiss all notifications (clear history) | ✅ |
 | POST | `/notifications/register-device` | Register FCM device token for push notifications | ✅ |
 
 ---
@@ -205,16 +246,16 @@ Base URL: `/api/v1`
 ## Summary
 
 | Module | Endpoints |
-| :--- | :--- |
-| Auth | 7 |
-| Users | 9 |
-| Listings | 10 |
+| :--- | :--- | :--- |
+| Auth | 10 |
+| Users | 16 |
+| Listings | 12 |
 | Categories | 2 |
 | Favorites | 3 |
-| Chat (REST + WS) | 5 |
-| Notifications | 4 |
+| Chat (REST + WS) | 8 |
+| Notifications | 6 |
 | Admin | 15 |
-| **Total** | **55** |
+| **Total** | **72** |
 
 ---
 
