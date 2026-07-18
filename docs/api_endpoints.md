@@ -8,15 +8,11 @@ Base URL: `/api/v1`
 
 | Method | Endpoint | Description | Auth |
 | :--- | :--- | :--- | :--- |
-| POST | `/auth/register` | Register a new user account | ❌ |
-| POST | `/auth/login` | Login and receive access + refresh tokens | ❌ |
+| POST | `/auth/send-otp` | Send login/signup OTP via email or phone | ❌ |
+| POST | `/auth/login` | Verify OTP and receive JWT access/refresh tokens | ❌ |
+| POST | `/auth/resend-otp` | Resend OTP if expired or not received | ❌ |
 | POST | `/auth/refresh` | Get a new access token using a refresh token | 🔄 Refresh |
 | POST | `/auth/logout` | Invalidate the current refresh token | ✅ |
-| POST | `/auth/verify-otp` | Verify OTP (for email verification & password reset) | ❌ |
-| POST | `/auth/resend-otp` | Resend OTP if expired or not received | ❌ |
-| POST | `/auth/forgot-password` | Send password reset OTP to email | ❌ |
-| POST | `/auth/reset-password` | Reset password using verified OTP | ❌ |
-| POST | `/auth/change-password` | Change password (requires current password) | ✅ |
 | DELETE | `/auth/delete-account` | Permanently delete user account | ✅ |
 
 ---
@@ -244,7 +240,7 @@ All events are JSON messages exchanged over the single WS connection above.
 
 | Module | Endpoints |
 | :--- | :--- |
-| Auth | 10 |
+| Auth | 6 |
 | Users | 21 |
 | Listings | 15 |
 | Categories | 2 |
@@ -255,7 +251,7 @@ All events are JSON messages exchanged over the single WS connection above.
 | Notifications | 6 |
 | Admin | 17 |
 | System / Metadata | 2 |
-| **Total REST** | **86** |
+| **Total REST** | **82** |
 
 ---
 
