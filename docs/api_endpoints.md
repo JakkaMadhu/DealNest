@@ -35,12 +35,17 @@ Base URL: `/api/v1`
 | GET | `/users/{user_id}/listings` | Get all active listings by a specific user | ❌ |
 | GET | `/users/{user_id}/reviews` | Get reviews/ratings for a seller | ❌ |
 | POST | `/users/{user_id}/reviews` | Submit a review/rating for a seller | ✅ |
+| PUT | `/users/reviews/{review_id}` | Edit an existing review (author only) | ✅ |
+| DELETE | `/users/reviews/{review_id}` | Delete a review (author/owner only) | ✅ |
 | POST | `/users/{user_id}/report` | Report a user for misconduct | ✅ |
 | POST | `/users/{user_id}/follow` | Follow a seller | ✅ |
 | DELETE | `/users/{user_id}/follow` | Unfollow a seller | ✅ |
 | GET | `/users/{user_id}/follow/status` | Check if the current user follows this seller | ✅ |
 | GET | `/users/{user_id}/followers` | Get list of followers for a specific seller (paginated) | ❌ |
 | GET | `/users/{user_id}/following` | Get list of users a specific seller/user follows (paginated) | ❌ |
+| POST | `/users/{user_id}/block` | Block a user (harassment, spam prevention) | ✅ |
+| DELETE | `/users/{user_id}/block` | Unblock a user | ✅ |
+| GET | `/users/me/blocked` | Get list of currently blocked users (paginated) | ✅ |
 
 ---
 
@@ -52,11 +57,14 @@ Base URL: `/api/v1`
 | GET | `/listings` | Browse/search listings (with filters, pagination, sorting) | ❌ |
 | GET | `/listings/feed/following` | Get personalized home feed of listings from followed sellers | ✅ |
 | GET | `/listings/recently-viewed` | Get list of recently viewed listings for the current user | ✅ |
+| DELETE | `/listings/recently-viewed` | Clear recently viewed listings history for the current user | ✅ |
 | GET | `/listings/{listing_id}` | Get detailed info of a single listing | ❌ |
 | PUT | `/listings/{listing_id}` | Update a listing (owner only) | ✅ |
 | DELETE | `/listings/{listing_id}` | Delete a listing (owner only) | ✅ |
 | PATCH | `/listings/{listing_id}/status` | Mark listing as sold/available/reserved | ✅ |
+| GET | `/listings/{listing_id}/analytics` | Get real-time views, favorites, chats, and offers counts (owner only) | ✅ |
 | POST | `/listings/{listing_id}/images` | Upload images for a listing | ✅ |
+| PUT | `/listings/{listing_id}/images/{image_id}` | Replace a specific image in a listing (owner only) | ✅ |
 | DELETE | `/listings/{listing_id}/images/{image_id}` | Remove a specific image from a listing | ✅ |
 | PATCH | `/listings/{listing_id}/images/order` | Reorder images (change display sequence/cover image) | ✅ |
 | POST | `/listings/{listing_id}/report` | Report a listing (spam, scam, inappropriate) | ✅ |
@@ -111,6 +119,7 @@ Base URL: `/api/v1`
 | DELETE | `/chat/conversations/{conversation_id}` | Delete/archive a conversation | ✅ |
 | DELETE | `/chat/messages/{message_id}` | Delete a single message (delete for me / unsend for everyone) | ✅ |
 | POST | `/chat/messages/delete-batch` | Delete multiple messages in batch (delete for me / everyone) | ✅ |
+| PATCH | `/chat/conversations/{conversation_id}/mute` | Mute or unmute push notifications for a specific chat | ✅ |
 
 ### WebSocket Endpoint
 
@@ -118,62 +127,25 @@ Base URL: `/api/v1`
 | :--- | :--- | :--- | :--- |
 | WS | `/ws/chat?token={jwt}` | Real-time bidirectional chat connection | ✅ (via query param) |
 
-### WebSocket Message Format (JSON)
+### WebSocket Events Overview
 
-```json
-// Client → Server (send message)
-{
-  "type": "send_message",
-  "conversation_id": "uuid",
-  "content": "Is this still available?",
-  "message_type": "text"
-}
+All events are JSON messages exchanged over the single WS connection above.
 
-// Server → Client (receive message)
-{
-  "type": "new_message",
-  "message_id": "uuid",
-  "conversation_id": "uuid",
-  "sender_id": "uuid",
-  "content": "Is this still available?",
-  "message_type": "text",
-  "created_at": "2026-07-17T12:00:00Z"
-}
+| # | Event | Direction | Category |
+| :--- | :--- | :--- | :--- |
+| 1 | `send_message` (text) | Client → Server | Messaging |
+| 2 | `new_message` | Server → Client | Messaging |
+| 3 | `typing` | Client ↔ Server | Messaging |
+| 4 | `mark_read` | Client → Server | Messaging |
+| 5 | `messages_read` | Server → Client | Messaging |
+| 6 | `message_deleted` | Server → Client | Messaging |
+| 7 | `send_message` (offer) | Client → Server | Offers |
+| 8 | `offer_response` | Client → Server | Offers |
+| 9 | `offer_updated` | Server → Client | Offers |
+| 10 | `error` | Server → Client | System |
 
-// Server → Client (typing indicator)
-{
-  "type": "typing",
-  "conversation_id": "uuid",
-  "user_id": "uuid",
-  "is_typing": true
-}
+> 📄 For full input/output parameter tables, JSON examples, server processing steps, and error codes — see the dedicated **[WebSocket Reference →](./websocket.md)**
 
-// Server → Client (message deletion sync)
-{
-  "type": "message_deleted",
-  "conversation_id": "uuid",
-  "message_ids": ["uuid"],
-  "delete_type": "everyone"
-}
-
-// Client → Server (mark messages as read/seen)
-{
-  "type": "mark_read",
-  "conversation_id": "uuid",
-  "last_read_message_id": "uuid"
-}
-
-// Server → Client (messages read notification/seen)
-{
-  "type": "messages_read",
-  "conversation_id": "uuid",
-  "reader_id": "uuid",
-  "last_read_message_id": "uuid",
-  "timestamp": "2026-07-17T12:00:00Z"
-}
-```
-
----
 
 ## 7. Notifications (`/api/v1/notifications`)
 
@@ -186,9 +158,23 @@ Base URL: `/api/v1`
 | DELETE | `/notifications` | Delete/dismiss all notifications (clear history) | ✅ |
 | POST | `/notifications/register-device` | Register FCM device token for push notifications | ✅ |
 
+## 8. Search Utilities (`/api/v1/search`)
+
+| Method | Endpoint | Description | Auth |
+| :--- | :--- | :--- | :--- |
+| GET | `/search/suggestions` | Get keyword suggestions matching a query prefix | ❌ |
+| GET | `/search/trending` | Get list of currently popular search terms | ❌ |
+
+### Query Parameters for `GET /search/suggestions`
+
+| Parameter | Type | Description |
+| :--- | :--- | :--- |
+| `q` | string | Prefix query (e.g. `iph`) |
+| `limit` | int | Max suggestions to return (default: 5) |
+
 ---
 
-## 8. Admin (`/api/v1/admin`)
+## 9. Admin (`/api/v1/admin`)
 
 > All admin endpoints require **admin role** authentication.
 
@@ -240,22 +226,36 @@ Base URL: `/api/v1`
 | :--- | :--- | :--- | :--- |
 | POST | `/admin/announcements` | Send a push notification to all users | 🔒 Admin |
 | GET | `/admin/announcements` | List past announcements | 🔒 Admin |
+| PUT | `/admin/announcements/{announcement_id}` | Update an in-app announcement | 🔒 Admin |
+| DELETE | `/admin/announcements/{announcement_id}` | Delete/retract an announcement (removes from users' feeds) | 🔒 Admin |
+
+---
+
+## 10. System / Metadata
+
+| Method | Endpoint | Description | Auth |
+| :--- | :--- | :--- | :--- |
+| GET | `/health` | Check backend server & dependency health (DB, Redis) | ❌ |
+| GET | `/version` | Get currently deployed API version and commit hash | ❌ |
 
 ---
 
 ## Summary
 
 | Module | Endpoints |
-| :--- | :--- | :--- |
+| :--- | :--- |
 | Auth | 10 |
-| Users | 16 |
-| Listings | 12 |
+| Users | 21 |
+| Listings | 15 |
 | Categories | 2 |
 | Favorites | 3 |
-| Chat (REST + WS) | 8 |
+| Search Utilities | 2 |
+| Chat REST | 8 |
+| Chat WebSocket events | 10 (6 messaging + 3 offer + 1 system) |
 | Notifications | 6 |
-| Admin | 15 |
-| **Total** | **72** |
+| Admin | 17 |
+| System / Metadata | 2 |
+| **Total REST** | **86** |
 
 ---
 
